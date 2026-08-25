@@ -1,3 +1,7 @@
+# === Buscapega — .gitignore (monorepo: self-hosted/ · onsite/ · core/) ===
+# Los patrones usan **/ para funcionar en cualquier variante sin depender
+# de la profundidad de la carpeta.
+
 # Python
 __pycache__/
 *.py[cod]
@@ -11,33 +15,30 @@ node_modules/
 npm-debug.log
 yarn-error.log
 
-# Docker
-docker/.env
-docker/data/
+# Variables de entorno (NUNCA versionar credenciales). .env.example sí se versiona.
+**/.env
+
+# Datos persistentes de Docker
+**/docker/data/
 
 # Next.js
 .next/
 out/
 dist/
 
-# Cookies / sesiones (datos sensibles)
-setup/cookies/
-docker/scraper/cookies/
+# Cookies / sesiones de portales (datos sensibles)
+**/cookies/
 
-# Perfiles de Chrome (Playwright)
-setup/profiles/
+# Perfiles de navegador (Playwright / Chrome / Brave / Vivaldi)
+**/setup/profiles/
 
-# WhatsApp auth state
-docker/whatsapp/auth/
+# Estado de autenticación de WhatsApp
+**/whatsapp/auth/
 
-# Archivos de pycache
-docker/backend/app/__pycache__/
-docker/backend/app/routers/__pycache__/
-docker/scraper/__pycache__/
-docker/scraper/scrapers/__pycache__/
-docker/scraper/applicator/__pycache__/
+# Entornos virtuales de Python
+**/.venv/
 
-# Editor
+# Editor / SO
 .DS_Store
 .idea/
 .vscode/
@@ -47,15 +48,14 @@ docker/scraper/applicator/__pycache__/
 # Logs
 *.log
 
-# Perfiles de navegadores adicionales
-setup/profiles/brave/
-setup/profiles/vivaldi/
+# Perfil del candidato (privado — el instalador lo genera por máquina)
+**/perfil.md
+
 # Documentación y material privado (viven FUERA del repo, como carpetas hermanas).
 # Se listan por seguridad, por si se copiaran dentro del árbol del repo.
 obsidian/
 /buscapega
 /grafica
-/perfil.md
 
 # Clones de pruebas locales (no versionar)
 /test/
@@ -70,9 +70,9 @@ obsidian/
 *.tsbuildinfo
 
 # Estado y logs del instalador (permiten reanudar una instalación fallida)
-.install-state
-.install-config
-.install-logs/
+**/.install-state
+**/.install-config
+**/.install-logs/
 
 # Icono de carpeta de macOS (se cuela al asignar un icono en Finder)
 Icon\r
