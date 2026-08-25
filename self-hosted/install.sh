@@ -524,10 +524,19 @@ if [[ ! -f "$SCRIPT_DIR/perfil.md" ]]; then
 
 > Completa este archivo desde la interfaz web en la sección "Acerca de mí > Perfil",
 > o edítalo directamente. El evaluador de ofertas lo usa para puntuar cada vacante.
+> Sirve para CUALQUIER rubro (tecnología, salud, educación, ventas, oficios, etc.).
 
-## Stack Tecnológico
+## Rol y área
 
-| Tecnología | Nivel | Años de experiencia | ¿Dispuesto a trabajar con ella? |
+- **Área / rubro:** (ej: Enfermería, Desarrollo web, Ventas, Administración)
+- **Cargo buscado:** (ej: Enfermera clínica, Backend Senior, Ejecutivo comercial)
+- **Años de experiencia:** -
+- **Certificaciones:** -
+- **Ubicación / disponibilidad:** -
+
+## Habilidades y competencias
+
+| Habilidad / competencia | Nivel | Años de experiencia | ¿Dispuesto a trabajar con ella? |
 |---|---|---|---|
 | (completar) | Intermedio | - | Sí |
 
@@ -542,6 +551,11 @@ if [[ ! -f "$SCRIPT_DIR/perfil.md" ]]; then
 |---|---|---|
 | USD (freelance/hora) | - | - |
 | CLP (dependencia mensual) | - | - |
+
+## Sectores e intereses
+
+- **Sectores preferidos:** -
+- **Sectores excluidos:** -
 
 ## Idiomas para el Trabajo
 
