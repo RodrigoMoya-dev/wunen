@@ -1,0 +1,1 @@
+"""App FastAPI de onsite."""
