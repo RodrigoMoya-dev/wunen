@@ -16,12 +16,13 @@ Software/                 ← raíz del repositorio git
 │   ├── configuraciones/  ← scripts de sesiones, gmail, whatsapp, smoke-test
 │   ├── setup/            ← captura de sesiones de portales (corre en el Mac)
 │   ├── documentos/       ← settings.json, portales.json (generados/config)
-│   ├── docs/             ← GitHub Pages (landing)
 │   ├── perfil.md         ← perfil del candidato (privado, git-ignored)
 │   └── CLAUDE.md         ← guía técnica detallada de esta variante
 ├── onsite/               ← variante web multi-tenant (SaaS). Ver onsite/README.md
 ├── core/                 ← código compartido por ambas variantes. Ver core/README.md
-├── sync-github.sh        ← publica solo-código a GitHub (main → public → github:main)
+├── docs/                 ← GitHub Pages (landing pública). DEBE estar en la raíz:
+│                            Pages solo sirve desde / o /docs, no desde subcarpetas.
+├── sync-github.sh        ← publica solo-código a GitHub (main → github:main)
 └── .gitignore
 ```
 
