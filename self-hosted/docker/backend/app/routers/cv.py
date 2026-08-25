@@ -31,6 +31,13 @@ DEFAULT_CV = {
 }
 
 DEFAULT_PROFILE = {
+    # Campos generales (cualquier rubro/profesión)
+    "field": "",            # área o rubro (ej: Enfermería, Desarrollo web, Ventas)
+    "role_target": "",      # cargo buscado (ej: Enfermera clínica, Backend Senior)
+    "years_experience": "",
+    "certifications": "",
+    "location": "",         # ubicación / disponibilidad geográfica
+    # Habilidades / competencias (para tech es el "stack"; para otros rubros, competencias)
     "stack": [],
     "avoid_technologies": [],
     "work_modality": {"preference": "", "acceptable": "", "rejected": "", "timezone": "Chile (UTC-3 / UTC-4)"},
@@ -161,11 +168,31 @@ def _cv_to_markdown(cv: dict, lang: str = "es") -> str:
 def _profile_to_markdown(profile: dict) -> str:
     lines = ["# Perfil del Candidato", "", "---", ""]
 
+    # --- Rol y área (cualquier rubro) ---
+    role_lines = []
+    if profile.get("field"):
+        role_lines.append(f"- **Área / rubro:** {profile['field']}")
+    if profile.get("role_target"):
+        role_lines.append(f"- **Cargo buscado:** {profile['role_target']}")
+    if profile.get("years_experience"):
+        role_lines.append(f"- **Años de experiencia:** {profile['years_experience']}")
+    if profile.get("certifications"):
+        role_lines.append(f"- **Certificaciones:** {profile['certifications']}")
+    if profile.get("location"):
+        role_lines.append(f"- **Ubicación / disponibilidad:** {profile['location']}")
+    if role_lines:
+        lines.append("## Rol y área")
+        lines.append("")
+        lines.extend(role_lines)
+        lines.append("")
+        lines.append("---")
+        lines.append("")
+
     stack = profile.get("stack", [])
     if stack:
-        lines.append("## Stack Tecnológico")
+        lines.append("## Habilidades y competencias")
         lines.append("")
-        lines.append("| Tecnología | Nivel | Años de experiencia | ¿Dispuesto a trabajar con ella? |")
+        lines.append("| Habilidad / competencia | Nivel | Años de experiencia | ¿Dispuesto a trabajar con ella? |")
         lines.append("| --- | --- | --- | --- |")
         for s in stack:
             lines.append(f"| {s.get('tech','')} | {s.get('level','')} | {s.get('years','')} | {s.get('willing','Sí')} |")
@@ -173,7 +200,7 @@ def _profile_to_markdown(profile: dict) -> str:
 
         avoid = profile.get("avoid_technologies", [])
         if avoid:
-            lines.append("**Tecnologías que prefiero evitar:**")
+            lines.append("**Habilidades/áreas que prefiero evitar:**")
             for t in avoid:
                 lines.append(f"- {t}")
         lines.append("")
@@ -215,6 +242,26 @@ def _profile_to_markdown(profile: dict) -> str:
         lines.append("|---|---|---|")
         for l in lang_list:
             lines.append(f"| {l.get('language','')} | {l.get('level','')} | {l.get('contexts','')} |")
+        lines.append("")
+        lines.append("---")
+        lines.append("")
+
+    # --- Sectores / tipos de oferta de interés (sirve para filtrar por rubro) ---
+    sector_lines = []
+    if profile.get("interested_types"):
+        sector_lines.append(f"- **Tipos de oferta de interés:** {profile['interested_types']}")
+    if profile.get("avoided_types"):
+        sector_lines.append(f"- **Tipos de oferta a evitar:** {profile['avoided_types']}")
+    if profile.get("sectors_preferred"):
+        sector_lines.append(f"- **Sectores preferidos:** {profile['sectors_preferred']}")
+    if profile.get("sectors_excluded"):
+        sector_lines.append(f"- **Sectores excluidos:** {profile['sectors_excluded']}")
+    if profile.get("geo_availability"):
+        sector_lines.append(f"- **Disponibilidad geográfica:** {profile['geo_availability']}")
+    if sector_lines:
+        lines.append("## Sectores e intereses")
+        lines.append("")
+        lines.extend(sector_lines)
         lines.append("")
         lines.append("---")
         lines.append("")

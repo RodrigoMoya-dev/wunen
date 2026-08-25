@@ -1,52 +1,97 @@
+"""Evaluador de ofertas — generalizado para CUALQUIER rubro/profesión.
+
+El motor es agnóstico del área: no hardcodea tecnologías. Todo el sesgo (qué
+habilidades valora, qué evita, qué modalidad/renta prefiere) sale del PERFIL del
+candidato. Así sirve igual a un desarrollador, una enfermera, un docente o un
+vendedor.
+
+Dos modos:
+- **Claude** (si hay ANTHROPIC_API_KEY): usa `perfil.md` como contexto (cacheado).
+- **Local** (sin API, plan gratis): puntúa con palabras clave derivadas del perfil
+  estructurado del candidato (`documentos/perfil_data.json`), no de una lista tech fija.
+
+La librería `anthropic` se importa de forma perezosa (lazy) para que este módulo se
+pueda importar y testear sin tenerla instalada.
+"""
+
 import os
 import json
-from typing import Optional
-import anthropic
+from typing import Optional, Tuple, List
+
+# --- Rutas (configurables para pruebas vía BUSCAPEGA_DIR) ---
+_BUSCAPEGA_DIR = os.getenv("BUSCAPEGA_DIR", "/buscapega")
+_PERFIL_MD_PATH = os.path.join(_BUSCAPEGA_DIR, "perfil.md")
+_PERFIL_JSON_PATH = os.path.join(_BUSCAPEGA_DIR, "documentos", "perfil_data.json")
+
+_DEFAULT_PROFILE_TEXT = (
+    "Candidato sin perfil configurado todavía. Evalúa con criterio general: "
+    "afinidad del rol, modalidad y renta indicadas en la oferta."
+)
 
 
-def _load_profile() -> str:
+def _load_profile_text() -> str:
     try:
-        with open("/buscapega/perfil.md", "r", encoding="utf-8") as f:
-            return f.read()
+        with open(_PERFIL_MD_PATH, "r", encoding="utf-8") as f:
+            text = f.read().strip()
+            return text or _DEFAULT_PROFILE_TEXT
     except FileNotFoundError:
-        return "Candidato con 15+ años en PHP, WordPress, Laravel, VueJS, Docker. Salario mínimo: USD 9/h."
+        return _DEFAULT_PROFILE_TEXT
 
 
-_profile_text = _load_profile()
+def _load_structured_profile() -> Optional[dict]:
+    """Lee el perfil estructurado (JSON) si existe; sirve al modo local."""
+    try:
+        with open(_PERFIL_JSON_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
 
-_SYSTEM_PROMPT = f"""Eres un asistente experto en evaluación de ofertas de trabajo.
+
+def _build_system_prompt(profile_text: str) -> str:
+    return f"""Eres un asistente experto en evaluar ofertas de trabajo para CUALQUIER profesión o rubro (tecnología, salud, educación, ventas, administración, oficios, legal, etc.). NO asumas un área específica: el rubro y las prioridades los define el PERFIL del candidato que se entrega más abajo.
 
 Analiza la oferta y responde ÚNICAMENTE con un JSON válido, sin texto adicional:
 
 {{
   "resumen": "descripción breve del perfil buscado (2-3 oraciones)",
-  "tecnologias": ["tech1", "tech2"],
+  "tecnologias": ["habilidad o requisito clave 1", "habilidad 2"],
   "modalidad": "remoto|híbrido|presencial|no especificado",
   "salario_estimado": "rango indicado o 'No indicado'",
   "score": <0-100>,
   "razon": "explicación del score en 1-2 oraciones"
 }}
 
-PERFIL DEL CANDIDATO:
-{_profile_text}
+(El campo "tecnologias" es la lista de habilidades/requisitos clave de la oferta; en
+rubros no técnicos son competencias, no tecnologías.)
 
-Criterios de score:
-- Stack tecnológico match (40%): PHP/WordPress/Laravel/VueJS avanzado, Python/Docker/Java intermedio
-- Evitar: .Net, ASP, Angular
-- Modalidad (25%): remoto o híbrido preferido, NO presencial
-- Salario (25%): mínimo USD 9/h, EUR 9/h, o CLP 1.200.000/mes
-- Otros factores (10%)
+PERFIL DEL CANDIDATO:
+{profile_text}
+
+Criterios de score (derívalos del PERFIL de arriba, sea cual sea el rubro):
+- Afinidad del rol y las habilidades con el perfil (40%): cuánto coincide la oferta con el cargo buscado, el área/rubro y las competencias del candidato. Penaliza lo que el perfil marque como "a evitar".
+- Modalidad (25%): respeta la modalidad preferida del perfil (p. ej. remoto/híbrido) y penaliza la que rechaza.
+- Renta (25%): compárala con la expectativa del perfil; si la oferta no indica salario, puntúa neutro.
+- Otros factores (10%): ubicación, idiomas, tipo de contrato, sector.
 
 Score: 0-40=no encaja, 41-60=parcial, 61-80=buen encaje, 81-100=excelente"""
 
-_client: Optional[anthropic.Anthropic] = None
+
+# Cargado una vez al importar el módulo (igual que antes).
+_profile_text = _load_profile_text()
+_SYSTEM_PROMPT = _build_system_prompt(_profile_text)
+
+_client = None
+_client_init = False
 
 
-def _get_client() -> Optional[anthropic.Anthropic]:
-    global _client
-    if _client is None:
+def _get_client():
+    """Cliente de Claude, con import perezoso de `anthropic`."""
+    global _client, _client_init
+    if not _client_init:
+        _client_init = True
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if api_key:
+            import anthropic  # import perezoso: el módulo se importa sin la lib
             _client = anthropic.Anthropic(api_key=api_key)
     return _client
 
@@ -54,14 +99,9 @@ def _get_client() -> Optional[anthropic.Anthropic]:
 def evaluate_offer(title: str, company: str, description: str, salary_raw: Optional[str] = None) -> dict:
     client = _get_client()
     if not client:
-        return {
-            "resumen": None,
-            "tecnologias": None,
-            "modalidad": None,
-            "salario_estimado": salary_raw,
-            "score": None,
-            "razon": "Sin evaluación (configura ANTHROPIC_API_KEY)",
-        }
+        # Sin API → evaluador local (plan gratis). Antes devolvía "sin evaluación";
+        # ahora sí puntúa localmente para que la app sea útil sin API Key.
+        return _local_evaluate(title, description, salary_raw)
 
     offer_text = f"Título: {title}\nEmpresa: {company}\n"
     if salary_raw:
@@ -81,72 +121,112 @@ def evaluate_offer(title: str, company: str, description: str, salary_raw: Optio
         return _local_evaluate(title, description, salary_raw)
 
 
-# --- Evaluador local (sin API) ---
+# --- Evaluador local (sin API), agnóstico del rubro ---
 
-_TECH_SCORES = {
-    "php": 15, "wordpress": 15, "woocommerce": 12, "laravel": 12,
-    "vuejs": 10, "vue": 10, "javascript": 8, "js": 5,
-    "docker": 8, "python": 7, "odoo": 8, "java": 6, "spring": 5,
-    "mysql": 5, "sql": 4, "linux": 4, "git": 3, "api": 3,
-    "react": 4, "node": 4, "typescript": 4, "css": 2, "html": 2,
-}
-_AVOID = {"angular", ".net", "asp.net", "c#", "dotnet", "ruby", "rails", "ios", "swift", "kotlin"}
-_REMOTE_WORDS = {"remote", "remoto", "teletrabajo", "anywhere", "worldwide", "distributed"}
-_HYBRID_WORDS = {"hybrid", "híbrido", "flexible"}
+# La modalidad sí tiene vocabulario universal (aplica a cualquier profesión).
+_REMOTE_WORDS = {"remote", "remoto", "teletrabajo", "teletrabajable", "anywhere",
+                 "worldwide", "distributed", "home office", "homeoffice"}
+_HYBRID_WORDS = {"hybrid", "híbrido", "hibrido", "semipresencial", "flexible"}
+_SALARY_HINTS = ("$", "usd", "eur", "€", "clp", "£", "gbp", "sueldo", "salario",
+                 "renta", "remuneración", "remuneracion")
+
+
+def _profile_keywords() -> Tuple[List[str], List[str]]:
+    """Palabras clave (positivas, negativas) derivadas del perfil del candidato.
+
+    Positivas = sus habilidades/competencias declaradas (campo `stack`), su área
+    (`field`) y su cargo buscado (`role_target`). Negativas = lo que marca a evitar.
+    Para un perfil tech serán tecnologías; para uno de salud, competencias clínicas.
+    """
+    prof = _load_structured_profile()
+    positives: List[str] = []
+    negatives: List[str] = []
+    if not prof:
+        return positives, negatives
+
+    for s in prof.get("stack", []) or []:
+        tech = (s.get("tech") or "").strip().lower()
+        if tech:
+            positives.append(tech)
+    for extra_key in ("field", "role_target"):
+        val = (prof.get(extra_key) or "").strip().lower()
+        if val:
+            # el área/cargo puede traer varias palabras; toma términos significativos
+            positives.extend(w for w in val.split() if len(w) > 3)
+    for t in prof.get("avoid_technologies", []) or []:
+        t = (t or "").strip().lower()
+        if t:
+            negatives.append(t)
+
+    # dedup preservando orden
+    positives = list(dict.fromkeys(positives))
+    negatives = list(dict.fromkeys(negatives))
+    return positives, negatives
 
 
 def _local_evaluate(title: str, description: str, salary_raw: Optional[str]) -> dict:
-    text = (title + " " + description).lower()
-    words = set(text.replace(",", " ").replace("/", " ").split())
+    text = (title + " " + (description or "")).lower()
+    positives, negatives = _profile_keywords()
 
-    # Tecnologías detectadas
-    techs_found = [t for t in _TECH_SCORES if t in text]
-    avoid_found = [t for t in _AVOID if t in text]
-
-    # Score: tecnologías (40 pts max)
-    tech_score = min(40, sum(_TECH_SCORES[t] for t in techs_found))
-    if avoid_found:
-        tech_score = max(0, tech_score - 20)
-
-    # Modalidad (25 pts)
-    if words & _REMOTE_WORDS:
-        modality = "remoto"
-        mod_score = 25
-    elif words & _HYBRID_WORDS:
-        modality = "híbrido"
-        mod_score = 15
+    # Afinidad (0-40): cuántas habilidades del perfil aparecen en la oferta.
+    if positives:
+        matched = [k for k in positives if k in text]
+        # con ~5 coincidencias se alcanza el tope; no exigir más de 8 términos.
+        per = 40 / min(max(len(positives), 1), 8)
+        affinity = min(40, round(len(matched) * per))
+        has_profile = True
     else:
-        modality = "no especificado"
-        mod_score = 10
+        matched = []
+        affinity = 20  # neutro si aún no hay perfil configurado
+        has_profile = False
 
-    # Salario (25 pts) — estimación básica
+    avoided = [k for k in negatives if k in text]
+    if avoided:
+        affinity = max(0, affinity - 20)
+
+    # Modalidad (0-25) — vocabulario universal.
+    if any(w in text for w in _REMOTE_WORDS):
+        modality, mod_score = "remoto", 25
+    elif any(w in text for w in _HYBRID_WORDS):
+        modality, mod_score = "híbrido", 18
+    else:
+        modality, mod_score = "no especificado", 12
+
+    # Renta (0-25) — estimación básica.
     sal_score = 12  # neutro si no hay info
-    if salary_raw:
-        sal_lower = salary_raw.lower()
-        if any(x in sal_lower for x in ["$", "usd", "eur", "€"]):
-            sal_score = 18
+    if salary_raw and any(x in salary_raw.lower() for x in _SALARY_HINTS):
+        sal_score = 18
 
-    score = int(tech_score + mod_score + sal_score + 5)  # +5 base
+    score = min(95, affinity + mod_score + sal_score + 5)  # +5 base
 
-    # Resumen
-    tech_display = [t.capitalize() for t in techs_found[:6]] or ["No especificadas"]
-    avoid_msg = f" Requiere {', '.join(avoid_found)} que prefiero evitar." if avoid_found else ""
+    # Resumen / razón, sin lenguaje tech.
+    skills_display = [k.capitalize() for k in matched[:6]] or ["No detectadas"]
+    avoid_msg = f" Menciona {', '.join(avoided)}, que el perfil prefiere evitar." if avoided else ""
     resumen = (
-        f"Oferta de {title} en {modality}. "
-        f"Tecnologías detectadas: {', '.join(tech_display)}.{avoid_msg} "
+        f"Oferta de {title} en modalidad {modality}. "
+        f"Coincidencias con tu perfil: {', '.join(skills_display)}.{avoid_msg} "
         f"[Evaluación local — sin API Claude]"
     )
+    if not has_profile:
+        resumen = (
+            f"Oferta de {title} en modalidad {modality}. "
+            f"Configura tu perfil para una evaluación más precisa. "
+            f"[Evaluación local — sin API Claude]"
+        )
 
-    razon = f"Stack {'compatible' if tech_score >= 20 else 'poco compatible'} con el perfil"
-    if avoid_found:
-        razon += f"; incluye {', '.join(avoid_found)} (a evitar)"
-    razon += f"; modalidad {modality}"
+    if has_profile:
+        razon = f"Afinidad {'alta' if affinity >= 25 else 'baja'} con tu perfil"
+        if avoided:
+            razon += f"; incluye {', '.join(avoided)} (a evitar)"
+        razon += f"; modalidad {modality}"
+    else:
+        razon = f"Sin perfil configurado; puntaje base por modalidad ({modality}) y renta"
 
     return {
         "resumen": resumen,
-        "tecnologias": [t.capitalize() for t in techs_found[:8]],
+        "tecnologias": [k.capitalize() for k in matched[:8]],
         "modalidad": modality,
         "salario_estimado": salary_raw or "No indicado",
-        "score": min(score, 95),
+        "score": int(score),
         "razon": razon,
     }
