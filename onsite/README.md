@@ -68,5 +68,29 @@ Ya construido y **probado sin Docker** (`onsite/backend/`):
 
 ```bash
 cd onsite/backend
-python3 -m unittest tests.test_security -v
+python3 -m unittest tests.test_security tests.test_portals -v
 ```
+
+### Cómo LEVANTAR onsite (con Docker/Podman)
+
+```bash
+cd onsite
+cp .env.example .env          # ajusta ONSITE_SECRET_KEY y el admin de prueba
+podman compose up -d --build  # o: docker compose up -d --build
+```
+
+- API y documentación interactiva: **http://localhost:8010/docs**
+- Salud: **http://localhost:8010/api/health** → `{"status":"ok","variant":"onsite"}`
+- Usa puertos propios (backend **8010**, db **5433**) para convivir con self-hosted.
+- Si defines `ONSITE_ADMIN_EMAIL`/`ONSITE_ADMIN_PASSWORD` en `.env`, se crea un admin al
+  arrancar (para probar el CRUD de portales). Usa un dominio de correo real (no `.local`,
+  que la validación rechaza).
+
+Probado de punta a punta: registro con consentimiento, login, `/me`, onboarding del
+perfil, CRUD de portales como admin, y que un usuario normal recibe **403** en el panel
+admin (aislamiento).
+
+**Bajar el stack:** `podman compose down` (agrega `-v` para borrar también la base).
+
+> Pendiente: el **frontend** (pantallas visuales de registro/login/onboarding/admin) aún
+> no existe; hoy se prueba vía la API en `/docs`.
