@@ -11,17 +11,39 @@ from fastapi import FastAPI
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from db import engine                       # noqa: E402
-from models import Base                     # noqa: E402
+from config import settings                 # noqa: E402
+from db import engine, SessionLocal          # noqa: E402
+from models import Base, User                # noqa: E402
+from security import password                # noqa: E402
 from app.routers import auth, onboarding, portals_admin    # noqa: E402
 
 app = FastAPI(title="Buscapega Onsite", version="0.1.0")
+
+
+def _seed_admin():
+    """Crea un usuario administrador inicial si se configuró y no existe (para probar)."""
+    if not (settings.ADMIN_EMAIL and settings.ADMIN_PASSWORD):
+        return
+    db = SessionLocal()
+    try:
+        if db.query(User).filter(User.email == settings.ADMIN_EMAIL).first():
+            return
+        db.add(User(
+            email=settings.ADMIN_EMAIL,
+            password_hash=password.hash_password(settings.ADMIN_PASSWORD),
+            email_verified=True, is_admin=True, plan="pro",
+        ))
+        db.commit()
+        print(f"[onsite] Admin inicial creado: {settings.ADMIN_EMAIL}")
+    finally:
+        db.close()
 
 
 @app.on_event("startup")
 def _startup():
     # Provisional: crea el esquema si no existe. En producción, usar Alembic (pendiente).
     Base.metadata.create_all(bind=engine)
+    _seed_admin()
 
 
 @app.get("/api/health")
